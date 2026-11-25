@@ -30,6 +30,11 @@ all night. One call per outsider per 120 s TTL, capped per tick. The same
 payload's `restrictions.onlineStatus` is the live API-hidden verdict
 (`state.api_hidden_by_uuid`), which overrides the epoch `last_online` stored
 at login (`identity.is_api_hidden`), so a hidden outsider reads UNKNOWN.
+Only its `online` flag is read. Its `server` is the world they **logged in
+on**: it stays put across world hops and is still sent after they log off
+(checked live 2026-11-25 against the guild endpoint, whose `server` *does*
+follow hops). So an outsider never gets a world from WAPI; they reach
+ONLINE_PARTY through a vetsmod party observation instead (domain_rules.md).
 
 ## Identity (IGN → UUID) — spare the shared Mojang bucket
 

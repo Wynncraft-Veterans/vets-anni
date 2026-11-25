@@ -27,6 +27,14 @@ def test_online_world_vs_party_requires_world_match_and_confirmation():
     ) is S.ONLINE_PARTY
     # Party assigned but no server signal (the common Phase-1 case).
     assert presence.classify(I(**base)) is S.ONLINE_ELSEWHERE
+    # ...unless vetsmod saw them in the assigned host's party: with no world
+    # to contradict it, that is where they are (outsiders have no world
+    # signal at all).
+    assert presence.classify(I(**base, in_party_confirmed=True)) is S.ONLINE_PARTY
+    # A known wrong world still beats the party observation.
+    assert presence.classify(
+        I(**base, current_server="WC2", in_party_confirmed=True)
+    ) is S.ONLINE_ELSEWHERE
 
 
 def test_world_comparison_is_format_tolerant():

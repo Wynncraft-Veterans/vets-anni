@@ -200,6 +200,23 @@ async def test_party_corroboration_without_world_match_stays_elsewhere(seeded):
     assert got[wen] is S.ONLINE_ELSEWHERE
 
 
+async def test_party_corroboration_with_no_world_signal_is_online_party(seeded):
+    """Regression (2026-11-25): a community member in the host's party on the
+    right world sat at ONLINE_ELSEWHERE. Nothing tells us an outsider's world
+    (WAPI's per-player ``server`` is their login world), so the party
+    observation is the evidence, and it says they're in."""
+    p = seeded["players"]
+    wen = p["Wenweia"].mc_uuid
+    holidaze = p["Holidaze"].mc_uuid
+
+    got = await presence_poller._compute(AppState(
+        online_by_uuid={wen: _online(wen)},  # online, world unknown
+        party_leader_by_uuid={wen: holidaze},
+        party_seen_at_by_uuid={wen: time.time()},
+    ))
+    assert got[wen] is S.ONLINE_PARTY
+
+
 async def test_api_disabled_player_confirmed_two_ways(seeded):
     meta = seeded["players"]["Metrafish"].mc_uuid  # api-disabled, Unassigned
 

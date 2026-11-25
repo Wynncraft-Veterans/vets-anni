@@ -267,6 +267,7 @@ ago" at the same time.
   - Staff see: HEALER green (`#15ff00`) border outlining user object in staff dashboard.
   - Users see: Green bar under relevant module in user dashboard, switches to a yellow bar when their party has been created.
 - ONLINE_PARTY (online, in the correct world, in their assigned party)
+  - "In their assigned party" = a fresh vetsmod party observation whose leader is the assigned host. When we have **no world signal** for them (the usual case outside the guild: WAPI's per-player `server` is the world they logged in on, so it isn't used), that observation alone gives ONLINE_PARTY. A known *wrong* world still gives ONLINE_ELSEWHERE.
   - Staff see: FILL aqua (`#00e1ff`) border outlining user object in staff dashboard.
   - Users see: Green bar under relevant module in user dashboard.
 - UNKNOWN: (The user has their API disabled and we are not comfortable in our aproximations of if they are online or offline. We have several sources (world shift and vetsmod reporting -- see wv list), but if we are unsure, we can use this list their status as unconfirmable).
@@ -443,3 +444,6 @@ Epoch `last_online` ⇒ disabled. Confirm presence via the online-merge source
 first (vetsmod connection shows them regardless of WAPI privacy), then a slow
 between-tick `/v3/player` `lastSeen`-server-change probe (dazebot purgelist-style).
 Neither style is fully reliable though: Unconfirmable ⇒ `UNKNOWN`.
+A non-empty `server` on its own is **not** a sign of life: WAPI keeps sending
+the last login world after they log off. Only `online: true`, or a `server`
+or `lastJoin` that *changed* since the previous probe, counts.

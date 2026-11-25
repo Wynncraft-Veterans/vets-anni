@@ -37,10 +37,14 @@ _probe: dict[str, tuple[str | None, str | None]] = {}
 
 def _looks_online(profile: dict) -> bool:
     """WAPI explicitly says online (a real signal even with the epoch
-    sentinel — the stored ``last_online`` can just be a stale login value)."""
-    if profile.get("online"):
-        return True
-    return bool(profile.get("server"))
+    sentinel — the stored ``last_online`` can just be a stale login value).
+
+    The ``online`` flag only. ``server`` is the world they last logged in on
+    and WAPI keeps sending it after they log off, so a non-empty ``server``
+    pinned every hidden board member as active for as long as they were on
+    the board. A *change* in it between probes still counts, in ``_tick``:
+    it means they logged in again since the last probe."""
+    return bool(profile.get("online"))
 
 
 async def _tick(state: AppState, settings: Settings) -> None:

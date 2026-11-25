@@ -368,7 +368,9 @@ async def test_outsider_on_the_board_is_looked_up_per_player(db, monkeypatch):
     state = AppState()
     await online_merge._tick(state, Settings())
 
-    assert state.online_by_uuid["uuid-ally"].server == "EU14"
+    # Online, but not placed on a world: the payload's server is the world
+    # they logged in on, not the one they're on now.
+    assert state.online_by_uuid["uuid-ally"].server is None
     assert state.api_hidden_by_uuid == {"uuid-ally": False}
     # The guild payload already answers for guild members — no per-player call.
     assert "player/uuid-guildie" not in wapi.paths
@@ -391,6 +393,24 @@ async def test_hidden_outsider_is_a_verdict_not_an_offline(db, monkeypatch):
     assert state.api_hidden_by_uuid == {"uuid-hidden": True}
 
 
+async def test_an_offline_outsider_with_a_last_world_is_offline(db, monkeypatch):
+    """Regression (2026-11-25): WAPI keeps sending the world someone logged
+    in on after they log off (``online: false, server: "NA18"``), and reading
+    a non-empty ``server`` as online showed an offline community member as
+    online all night."""
+    await _board("uuid-gone")
+    wapi = _RoutedWapi({"members": {}},
+                       {"uuid-gone": _player(online=False, server="NA18")})
+    monkeypatch.setattr(online_merge, "get_wapi", lambda: wapi)
+    monkeypatch.setattr(online_merge, "get_tempserver", lambda: _NobodyTemp())
+
+    state = AppState()
+    await online_merge._tick(state, Settings())
+
+    assert "uuid-gone" not in state.online_by_uuid
+    assert state.api_hidden_by_uuid == {"uuid-gone": False}
+
+
 async def test_outsider_fetch_throttled_to_ttl_and_failures_wait_it_out(db, monkeypatch):
     """One call per uuid per TTL — including a 404 (never joined Wynncraft),
     which must not retry every 5s hot tick."""
@@ -408,7 +428,7 @@ async def test_outsider_fetch_throttled_to_ttl_and_failures_wait_it_out(db, monk
     assert wapi.paths.count("player/uuid-ally") == 1
     assert wapi.paths.count("player/uuid-never-joined") == 1
     # Cached payload re-parsed on the second tick: still online.
-    assert state.online_by_uuid["uuid-ally"].server == "EU14"
+    assert "uuid-ally" in state.online_by_uuid
     # No verdict for a uuid WAPI never answered — the stored flag stands.
     assert "uuid-never-joined" not in state.api_hidden_by_uuid
 

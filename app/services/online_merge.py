@@ -12,7 +12,8 @@ We union, exactly like vetsmod ``OnlineMemberService.merge``:
    up at all and sat on the board as OFFLINE all night. The same payload
    carries ``restrictions.onlineStatus``, the *live* API-hidden verdict,
    which lands in ``state.api_hidden_by_uuid`` so a hidden outsider reads
-   UNKNOWN rather than a fabricated OFFLINE;
+   UNKNOWN rather than a fabricated OFFLINE. This source says *whether*
+   they are online, never *where*: see :func:`_parse_player`;
 4. a ~grace window of recently-seen uuids so a one-tick blip doesn't flicker
    someone offline.
 
@@ -106,19 +107,26 @@ def _parse_guild_member_uuids(payload: dict) -> set[str]:
     return out
 
 
-def _parse_player(payload: dict) -> tuple[bool, bool, str | None]:
-    """``(hidden, online, server)`` from a ``/v3/player`` payload.
+def _parse_player(payload: dict) -> tuple[bool, bool]:
+    """``(hidden, online)`` from a ``/v3/player`` payload.
 
     ``hidden`` is ``restrictions.onlineStatus`` — the player has hidden their
     online status, so ``online: false`` means nothing. When it is set we
-    still honour an explicit ``online``/``server`` (a real signal if WAPI
-    sends one, same as ``api_disabled._looks_online``).
+    still honour an explicit ``online: true`` (a real signal if WAPI sends
+    one, same as ``api_disabled._looks_online``).
+
+    ``online`` is the ``online`` flag alone, and the payload's ``server`` is
+    ignored. That field is the world they *logged in* on, and WAPI keeps
+    sending it after they log off (seen live 2026-11-25: an offline player
+    with ``online: false, server: "NA18"``; an online one still reported on
+    ``AS2``, their login world, an hour after moving to ``EU4``). Reading it
+    as "online" showed offline outsiders as online, and reading it as their
+    world showed partied outsiders as elsewhere. The guild payload's
+    ``server`` does track world hops, so guild members are unaffected.
     """
     restrictions = payload.get("restrictions")
     hidden = isinstance(restrictions, dict) and bool(restrictions.get("onlineStatus"))
-    server = payload.get("server")
-    server = server if isinstance(server, str) and server else None
-    return hidden, bool(payload.get("online")) or server is not None, server
+    return hidden, bool(payload.get("online"))
 
 
 async def _board_uuids() -> list[str]:
@@ -159,8 +167,9 @@ async def _probe_outsiders(
     due = sorted(
         (
             u for u in outsiders
-            # vetsmod already says where they are; nothing left to learn.
-            if not (u in merged and merged[u].server)
+            # vetsmod already says they're online, and online is all this
+            # payload can tell us (its world is the login world).
+            if u not in merged
             and now - _wapi_player_cache.get(u, (float("-inf"), {}))[0] >= ttl
         ),
         key=lambda u: _wapi_player_cache.get(u, (float("-inf"), {}))[0],
@@ -181,22 +190,20 @@ async def _probe_outsiders(
         cached = _wapi_player_cache.get(uuid)
         if cached is None or not cached[1]:
             continue  # never fetched OK: no verdict, the stored flag stands
-        hidden, online, server = _parse_player(cached[1])
+        hidden, online = _parse_player(cached[1])
         hidden_by_uuid[uuid] = hidden
-        if not online:
+        if not online or uuid in merged:
             continue
-        existing = merged.get(uuid)
-        if existing is None:
-            name = cached[1].get("username")
-            merged[uuid] = OnlinePlayer(
-                uuid=uuid,
-                username=state.roster_by_uuid.get(uuid)
-                or (name if isinstance(name, str) and name else uuid[:8]),
-                tier="outside",
-                server=server,
-            )
-        elif server and existing.server is None:
-            merged[uuid] = replace(existing, server=server)
+        name = cached[1].get("username")
+        # No ``server``: we don't know their world. Presence then reads
+        # ONLINE_ELSEWHERE, or ONLINE_PARTY once a vetsmod party observation
+        # places them in their assigned host's party.
+        merged[uuid] = OnlinePlayer(
+            uuid=uuid,
+            username=state.roster_by_uuid.get(uuid)
+            or (name if isinstance(name, str) and name else uuid[:8]),
+            tier="outside",
+        )
     state.api_hidden_by_uuid = hidden_by_uuid
 
 

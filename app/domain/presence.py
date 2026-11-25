@@ -14,7 +14,16 @@ Status mapping (authoritative: ``.claude/domain_rules.md``):
 * online, no party assigned                     -> ``ONLINE_ELSEWHERE``.
 * online, on the party's world, in party        -> ``ONLINE_PARTY``.
 * online, on the party's world, not in party    -> ``ONLINE_WORLD``.
-* online, wrong/unknown world                   -> ``ONLINE_ELSEWHERE``.
+* online, wrong world                           -> ``ONLINE_ELSEWHERE``.
+* online, world unknown, in party               -> ``ONLINE_PARTY``.
+* online, world unknown, not in party           -> ``ONLINE_ELSEWHERE``.
+
+"In party" is ``in_party_confirmed``: a fresh vetsmod party observation
+whose leader is the host the board assigned. With no world signal, which is
+the usual case for anyone outside the guild (WAPI's per-player ``server`` is
+their *login* world, so ``online_merge`` doesn't use it), that observation is
+the best evidence we have of where they are. A known *wrong* world still
+wins over it.
 * offline (whether or not we saw them earlier)   -> ``OFFLINE``.
 
 **The RSVP is no longer part of the status.** It used to split the offline
@@ -112,7 +121,10 @@ def classify(i: PresenceInputs) -> PresenceStatus:
                 if i.in_party_confirmed
                 else PresenceStatus.ONLINE_WORLD
             )
-        # Party assigned but we can't confirm the world (no server signal).
+        # Party assigned but we can't compare worlds (no server signal, or no
+        # world announced yet). The host's party is still a fact we can know.
+        if i.in_party_confirmed:
+            return PresenceStatus.ONLINE_PARTY
         return PresenceStatus.ONLINE_ELSEWHERE
 
     # Offline. API-disabled + can't confirm online == genuinely unknown.
