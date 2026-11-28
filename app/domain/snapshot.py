@@ -25,6 +25,7 @@ from app.constants import (
     BUCKET_LABEL,
     DOCS_BASE,
     ROLE_GUIDANCE,
+    SNAPSHOT_STAMP_GRACE_SECONDS,
     BucketKind,
     MembershipTier,
     PartyResult,
@@ -80,6 +81,16 @@ def _to_epoch(dt: Any) -> int | None:
         return None
 
 
+def _wire_stamp_epoch(stamp_epoch: int | None, now: int) -> int | None:
+    """``event.stamp_epoch`` as sent: the stamp while it is in the future and
+    for ``SNAPSHOT_STAMP_GRACE_SECONDS`` after it (both edges inclusive), then
+    ``None``. vetsmod gates its in-fight highlights on this field, so it has
+    to outlive the start; ``announced`` is what still says "in the future"."""
+    if stamp_epoch is None or now > stamp_epoch + SNAPSHOT_STAMP_GRACE_SECONDS:
+        return None
+    return stamp_epoch
+
+
 async def _build_event_block(event: AnniEvent | None) -> dict | None:
     """``event`` sub-object. ``None`` iff the DB has *zero* AnniEvent rows
     of any kind — in which case there's no anchor for a prediction either.
@@ -133,7 +144,7 @@ async def _build_event_block(event: AnniEvent | None) -> dict | None:
     all_parties = await _build_all_parties_block(event) if event is not None else []
 
     return {
-        "stamp_epoch": stamp_epoch if announced else None,
+        "stamp_epoch": _wire_stamp_epoch(stamp_epoch, now),
         "announced": announced,
         "prediction": prediction,
         "all_parties": all_parties,

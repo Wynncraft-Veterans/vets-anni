@@ -124,6 +124,19 @@ LATE_ARRIVAL_SECONDS: dict[str, int | None] = {
 #: never blocked. The staff override ``\rsvp set`` bypasses this gate.
 RSVP_CUTOFF_SECONDS = 90 * 60
 
+#: How long after the anni starts the vetsmod snapshot keeps sending its stamp
+#: (``event.stamp_epoch``); later than this it is ``null``. vetsmod's outlines
+#: and aggressive mode run until T+30m and stop on a null stamp, so nulling it
+#: at T switched them off for the whole fight.
+#:
+#: Keep equal to vetsmod's ``AnniWindows.HOT_WINDOW_AFTER_SECONDS``. Longer and
+#: vetsmod's T+30m mode reset re-runs on every snapshot and its party-roster
+#: reports carry on past T+30m; shorter and the highlights end early.
+#: temporary-server's ``ANNI_HOT_WINDOW_GRACE_SECONDS`` is the same 30 min, so
+#: its 10 s poll is still running when the stamp goes null and pushes that
+#: change, which is what lands vetsmod's mode reset on time.
+SNAPSHOT_STAMP_GRACE_SECONDS = 30 * 60
+
 
 class PresenceStatus(StrEnum):
     """How we see a user *right now* for the active anni.

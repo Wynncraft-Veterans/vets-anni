@@ -133,7 +133,7 @@ partial batch than a failed tick).
   "mc_uuid": "...",          // primary key — matches AnniPlayer.mc_uuid
   "mc_username": "...",
   "event": {
-    "stamp_epoch": 1234567890,   // null when stamp is past/unknown
+    "stamp_epoch": 1234567890,   // null when unknown or more than 30 min past
     "announced": true,           // true iff stamp is future
     "prediction": {              // present iff stamp is past or null
       "earliest_epoch": 1234567890,
@@ -189,11 +189,19 @@ partial batch than a failed tick).
 
 ## Field semantics — gotchas worth pinning
 
-- `event.stamp_epoch` is **null when past/unknown**, *not* the past value.
-  Past stamps surface only as the anchor for `event.prediction`. vetsmod's
-  S2 rule "don't print a prediction line unsolicited" hinges on this:
-  the anni-motd renderer reads `event.announced && event.stamp_epoch`;
-  the manual `/wv anni` reads `event.prediction` when stamp is null.
+- `event.stamp_epoch` **outlives the start by 30 minutes**
+  (`SNAPSHOT_STAMP_GRACE_SECONDS`, both edges inclusive), then goes null.
+  `announced` flips false at the start, so a populated stamp does *not*
+  mean "in the future": between T and T+30m the block carries a past
+  stamp, `announced: false` and a `prediction`. vetsmod's outline and
+  aggressive tickers gate on the stamp until T+30m — until 2026-11-28 it
+  was nulled at T, which switched them off for the whole fight. The 30
+  minutes must equal vetsmod's `AnniWindows.HOT_WINDOW_AFTER_SECONDS`
+  (`tests/test_snapshot_stamp.py` pins it; the constant's comment says what
+  drifts either way). vetsmod's S2 rule "don't print a prediction line
+  unsolicited" is unaffected: the anni-motd renderer and the manual
+  `/wv anni` both require `announced` *and* a future stamp before taking
+  their announced branch, and read `event.prediction` otherwise.
 - `event.prediction` is computed against the *most recent past* anni
   stamp in the DB, not a hardcoded anchor. Whenever any past `AnniEvent`
   exists the prediction is populated — even when
