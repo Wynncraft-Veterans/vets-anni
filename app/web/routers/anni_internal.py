@@ -96,6 +96,15 @@ def _state(request: Request) -> AppState:
     return request.app.state.appstate
 
 
+async def _placed_with(mc_uuid: str, host_mc_uuid: str) -> bool:
+    """Whether the active event's board has ``mc_uuid`` in the party that
+    ``host_mc_uuid`` hosts."""
+    event = await get_active_event()
+    return event is not None and await BoardPlacement.filter(
+        event=event, player__mc_uuid=mc_uuid, party__host__mc_uuid=host_mc_uuid
+    ).exists()
+
+
 async def _board_names() -> dict[str, str]:
     """Lowercased name -> mc_uuid for the active event's board members and
     party hosts (a host needn't be placed on the board). Both the current
@@ -474,7 +483,13 @@ async def anni_party_observation(
     # here may be a member paired only by their own report's observer fallback
     # (a new player not yet in the name cache), whom an unresolvable listing
     # would otherwise unpair. Then this observation only adds, as before.
-    if dropped == 0:
+    # It also only adds when the observer is neither the leader nor on the
+    # board in their party: any session can claim to have seen a leader's
+    # party, itself included, and must not be able to empty it.
+    if dropped == 0 and (
+        observer_mc_uuid == leader_uuid
+        or await _placed_with(observer_mc_uuid, leader_uuid)
+    ):
         for member in [
             m for m, lead in state.party_leader_by_uuid.items()
             if lead == leader_uuid and m not in resolved

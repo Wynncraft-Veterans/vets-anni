@@ -271,6 +271,38 @@ async def test_observation_for_same_leader_drops_members_no_longer_listed(
     assert state.party_leader_by_uuid[holidaze.mc_uuid] == holidaze.mc_uuid
 
 
+async def test_an_observer_outside_the_party_drops_nobody_from_it(client, seeded):
+    """A session that is not in the party cannot empty it by reporting it
+    without its members, however often: its reports pair it with the leader,
+    but the board does not."""
+    p = seeded["players"]
+    wen, pasta, holidaze = p["Wenweia"], p["_akaPasta"], p["Holidaze"]
+    state = _state_with_roster(p)
+    _wire_state(client._transport.app, state)
+    stranger = "00000000-0000-0000-0000-000000000abc"
+
+    await _observe(client, wen.mc_uuid, ["Holidaze", "Wenweia", "_akaPasta"], "Holidaze")
+    for members in ([], ["Holidaze"], []):
+        res = await _observe(client, stranger, members, "Holidaze")
+        assert res.status_code == 200
+        assert state.party_leader_by_uuid[stranger] == holidaze.mc_uuid
+        assert state.party_leader_by_uuid[wen.mc_uuid] == holidaze.mc_uuid
+        assert state.party_leader_by_uuid[pasta.mc_uuid] == holidaze.mc_uuid
+
+
+async def test_the_leaders_own_first_report_replaces_the_roster(client, seeded):
+    p = seeded["players"]
+    wen, pasta, holidaze = p["Wenweia"], p["_akaPasta"], p["Holidaze"]
+    state = _state_with_roster(p)
+    _wire_state(client._transport.app, state)
+    state.party_leader_by_uuid[pasta.mc_uuid] = holidaze.mc_uuid
+
+    await _observe(client, holidaze.mc_uuid, ["Holidaze", "Wenweia"], "Holidaze")
+
+    assert pasta.mc_uuid not in state.party_leader_by_uuid
+    assert state.party_leader_by_uuid[wen.mc_uuid] == holidaze.mc_uuid
+
+
 async def test_an_unresolved_name_drops_nobody_from_the_leaders_roster(client, seeded):
     """A new member paired only by their own report (their name is not in the
     cache yet) keeps the pairing when another member's report lists that name

@@ -63,7 +63,10 @@ whose member the new roster doesn't list are removed (a member who left stops
 being corroborated at the next such observation, from any client); other
 leaders' entries are untouched. An observation with an unresolved name only
 adds, since that name may be a member paired by their own report's observer
-fallback.
+fallback. One whose observer is neither the leader nor on the active event's
+board in the leader's party only adds too: any session can claim to have seen a
+leader's party, itself included, and must not be able to empty it. (A leaver only
+such observers report lapses after the TTL below.)
 vetsmod sends no explicit "left the party" frame. Freshness is **per member**:
 `state.party_seen_at_by_uuid` maps each member uuid to the time of the last
 observation (from any client) that listed them, and an observation stamps only
